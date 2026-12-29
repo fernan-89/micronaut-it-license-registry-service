@@ -1,5 +1,6 @@
 package com.thinklab.domain.model;
 
+import com.thinklab.kit.promises.Promise;
 import com.thinklab.domain.exception.InvalidLicenseStatusException;
 
 import java.time.Duration;

@@ -1,6 +1,6 @@
 package com.thinklab.application.usecase;
 
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.domain.exception.LicenseAccessDeniedException;
 import com.thinklab.domain.model.License;
 import com.thinklab.domain.model.License.LicenseStatus;
@@ -11,8 +11,6 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.InvocationTargetException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -85,11 +83,4 @@ class PromisesUseCaseTest {
         assertThrows(LicenseAccessDeniedException.class, () -> useCase.execute(org, null, null, "REQUESTER").block());
     }
 
-    @Test
-    @DisplayName("the selection is a utility class")
-    void utility() throws ReflectiveOperationException {
-        Constructor<PromiseSelection> constructor = PromiseSelection.class.getDeclaredConstructor();
-        constructor.setAccessible(true);
-        assertThrows(InvocationTargetException.class, constructor::newInstance);
-    }
 }

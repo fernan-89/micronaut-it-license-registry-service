@@ -3,7 +3,7 @@ package com.thinklab.infrastructure.adapter.in.web;
 import com.thinklab.application.dto.request.InitiateLicenseRequest;
 import com.thinklab.application.dto.request.ReportUsageRequest;
 import com.thinklab.application.dto.request.UpdateLicenseRequest;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.dto.response.AuditEntryResponse;
 import com.thinklab.application.dto.response.LicenseResponse;
 import com.thinklab.application.dto.response.UsageReportResponse;
