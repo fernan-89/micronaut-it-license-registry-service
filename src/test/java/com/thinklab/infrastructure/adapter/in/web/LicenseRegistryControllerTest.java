@@ -12,7 +12,7 @@ import com.thinklab.application.usecase.ReportUsageUseCase;
 import com.thinklab.application.usecase.ReportUsageUseCase.Reported;
 import com.thinklab.application.usecase.RetrieveLicensesUseCase;
 import com.thinklab.application.usecase.RetrievePromisesUseCase;
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.application.usecase.RetrieveLicenseAuditLogUseCase;
 import com.thinklab.application.usecase.RetrieveLicenseUseCase;
 import com.thinklab.application.usecase.RetrieveUsageReportUseCase;

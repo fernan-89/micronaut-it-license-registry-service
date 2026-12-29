@@ -1,8 +1,9 @@
 package com.thinklab.application.usecase;
 
-import com.thinklab.application.dto.response.PromiseResponse;
+import com.thinklab.kit.promises.PromiseSelection;
+import com.thinklab.kit.promises.PromiseResponse;
 import com.thinklab.domain.model.License;
-import com.thinklab.domain.model.Promise;
+import com.thinklab.kit.promises.Promise;
 import com.thinklab.domain.repository.LicenseRepository;
 import jakarta.inject.Singleton;
 import org.slf4j.Logger;
