@@ -1,12 +1,8 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import com.mongodb.client.model.Updates;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.exception.DuplicateLicenseException;
 import com.thinklab.domain.exception.InvalidLicenseStatusException;
@@ -18,11 +14,9 @@ import com.thinklab.domain.repository.LicenseRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.LicenseDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.LicenseDocument.AuditEntryDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.LicenseDocument.LicensePersistenceMapper;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.ServiceDatabase;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +24,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -43,30 +36,20 @@ import java.util.UUID;
 public class LicenseMongoRepositoryAdapter implements LicenseRepository {
 
     private static final Logger log = LoggerFactory.getLogger(LicenseMongoRepositoryAdapter.class);
-    static final String DEFAULT_DATABASE = "thinklab_it_license_registry_db";
     static final String COLLECTION_NAME = "licenses";
-    static final int DUPLICATE_KEY = 11000;
     private static final String FIELD_ID = "_id";
     private static final String FIELD_ORGANISATION = "organisationId";
     private static final String FIELD_STATUS = "status";
     private static final String FIELD_LAST_MEASURED = "lastMeasuredAt";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public LicenseMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : DEFAULT_DATABASE;
+    public LicenseMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<LicenseDocument> getCollection() {
-        return mongoClient.getDatabase(database).getCollection(COLLECTION_NAME, LicenseDocument.class).withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, LicenseDocument.class);
     }
 
     @Override
@@ -75,7 +58,7 @@ public class LicenseMongoRepositoryAdapter implements LicenseRepository {
 
         return Mono.from(getCollection().insertOne(LicensePersistenceMapper.toDocument(license)))
                 .map(result -> license)
-                .onErrorMap(MongoWriteException.class, error -> duplicate(error, license));
+                .onErrorMap(MongoFailures::isDuplicateKey, error -> duplicate(license));
     }
 
     @Override
@@ -108,7 +91,7 @@ public class LicenseMongoRepositoryAdapter implements LicenseRepository {
                 .flatMap(result -> result.getMatchedCount() == 0
                         ? Mono.error(new InvalidLicenseStatusException("License was changed by someone else while this change was being recorded; read it again and retry."))
                         : Mono.<Void>empty())
-                .onErrorMap(MongoWriteException.class, error -> duplicate(error, license));
+                .onErrorMap(MongoFailures::isDuplicateKey, error -> duplicate(license));
     }
 
     @Override
@@ -119,8 +102,7 @@ public class LicenseMongoRepositoryAdapter implements LicenseRepository {
         return Mono.from(getCollection().updateOne(newer, latest)).then();
     }
 
-    private static Throwable duplicate(MongoWriteException error, License license) {
-        return error.getError().getCode() == DUPLICATE_KEY
-                ? new DuplicateLicenseException("A licence for '" + license.getProduct() + "' already exists in this organisation.") : error;
+    private static DuplicateLicenseException duplicate(License license) {
+        return new DuplicateLicenseException("A licence for '" + license.getProduct() + "' already exists in this organisation.");
     }
 }

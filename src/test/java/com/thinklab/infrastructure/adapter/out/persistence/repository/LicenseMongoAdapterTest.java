@@ -17,6 +17,7 @@ import com.thinklab.domain.model.License.LicenseStatus;
 import com.thinklab.domain.model.UsageReport;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.LicenseDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.LicenseDocument.LicensePersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -62,7 +63,6 @@ class LicenseMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("cap_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_license_registry_db")).thenReturn(database);
         when(database.getCollection("licenses", LicenseDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -149,7 +149,7 @@ class LicenseMongoAdapterTest {
         License license = license();
         when(collection.insertOne(any(LicenseDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(license);
-        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(client, URI);
+        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(license)).expectNext(license).verifyComplete();
         StepVerifier.create(adapter.findById(license.getId(), org)).assertNext(found -> assertEquals(license.getId(), found.getId())).verifyComplete();
@@ -161,18 +161,17 @@ class LicenseMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("a duplicate name is a 409 of the domain, on create or on a rename; any other write error passes through; the URI may omit the database")
+    @DisplayName("a duplicate name is a 409 of the domain, on create or on a rename; any other write error passes through")
     void duplicates() {
         License license = license();
         when(collection.insertOne(any(LicenseDocument.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(1)));
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(2)));
-        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(license)).expectError(DuplicateLicenseException.class).verify();
         StepVerifier.create(adapter.create(license)).expectError(MongoWriteException.class).verify();
         StepVerifier.create(adapter.save(license, LicenseStatus.ACTIVE, license.getAuditTrail().get(1))).expectError(DuplicateLicenseException.class).verify();
         StepVerifier.create(adapter.save(license, LicenseStatus.ACTIVE, license.getAuditTrail().get(1))).expectError(MongoWriteException.class).verify();
-        assertThrows(NullPointerException.class, () -> new LicenseMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -182,7 +181,7 @@ class LicenseMongoAdapterTest {
         when(collection.updateOne(any(Bson.class), any(Bson.class)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)))
                 .thenReturn(Mono.just(UpdateResult.acknowledged(0, 0L, null)));
-        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(client, URI);
+        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(license, LicenseStatus.ACTIVE, license.getAuditTrail().get(1))).verifyComplete();
         StepVerifier.create(adapter.save(license, LicenseStatus.ACTIVE, license.getAuditTrail().get(1))).expectError(InvalidLicenseStatusException.class).verify();
@@ -199,7 +198,7 @@ class LicenseMongoAdapterTest {
     void saveWritesTheDefinition() {
         License license = license();
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
-        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(client, URI);
+        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.save(license, LicenseStatus.ACTIVE, license.getAuditTrail().get(1))).verifyComplete();
 
@@ -216,7 +215,7 @@ class LicenseMongoAdapterTest {
     @DisplayName("a report moves the latest one forward only when it is newer than the one kept (or none is kept)")
     void recordReport() {
         when(collection.updateOne(any(Bson.class), any(Bson.class))).thenReturn(Mono.just(UpdateResult.acknowledged(1, 1L, null)));
-        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(client, URI);
+        LicenseMongoRepositoryAdapter adapter = new LicenseMongoRepositoryAdapter(new ServiceDatabase(client, URI));
         UUID licenseId = UUID.randomUUID();
         UsageReport report = report(Instant.parse("2026-10-18T10:00:00Z"));
 
