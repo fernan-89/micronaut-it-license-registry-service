@@ -1,29 +1,20 @@
 package com.thinklab.infrastructure.adapter.out.persistence.repository;
 
-import com.mongodb.ConnectionString;
-import com.mongodb.MongoClientSettings;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
-import com.mongodb.reactivestreams.client.MongoClient;
 import com.mongodb.reactivestreams.client.MongoCollection;
 import com.thinklab.domain.model.UsageReport;
 import com.thinklab.domain.repository.UsageReportRepository;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.UsageReportDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.UsageReportDocument.UsageReportPersistenceMapper;
-import io.micronaut.context.annotation.Property;
+import com.thinklab.kit.data.MongoFailures;
+import com.thinklab.kit.data.ServiceDatabase;
 import jakarta.inject.Singleton;
-import org.bson.codecs.configuration.CodecRegistries;
-import org.bson.codecs.configuration.CodecRegistry;
-import org.bson.codecs.pojo.PojoCodecProvider;
 import org.bson.conversions.Bson;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -40,31 +31,21 @@ public class UsageReportMongoRepositoryAdapter implements UsageReportRepository 
     private static final String FIELD_LICENSE = "licenseId";
     private static final String FIELD_MEASURED_AT = "measuredAt";
 
-    private static final CodecRegistry POJO_CODEC_REGISTRY = CodecRegistries.fromRegistries(
-            MongoClientSettings.getDefaultCodecRegistry(),
-            CodecRegistries.fromProviders(PojoCodecProvider.builder().automatic(true).build())
-    );
+    private final ServiceDatabase database;
 
-    private final MongoClient mongoClient;
-    private final String database;
-
-    public UsageReportMongoRepositoryAdapter(MongoClient mongoClient, @Property(name = "mongodb.uri") String mongoUri) {
-        this.mongoClient = mongoClient;
-        String configured = new ConnectionString(Objects.requireNonNull(mongoUri, "mongodb.uri cannot be null.")).getDatabase();
-        this.database = configured != null ? configured : LicenseMongoRepositoryAdapter.DEFAULT_DATABASE;
+    public UsageReportMongoRepositoryAdapter(ServiceDatabase database) {
+        this.database = database;
     }
 
     private MongoCollection<UsageReportDocument> getCollection() {
-        return mongoClient.getDatabase(database).getCollection(COLLECTION_NAME, UsageReportDocument.class).withCodecRegistry(POJO_CODEC_REGISTRY);
+        return database.collection(COLLECTION_NAME, UsageReportDocument.class);
     }
 
     @Override
     public Mono<Stored> create(UsageReport report) {
         return Mono.from(getCollection().insertOne(UsageReportPersistenceMapper.toDocument(report)))
                 .map(result -> new Stored(report, true))
-                .onErrorResume(MongoWriteException.class, error -> error.getError().getCode() == LicenseMongoRepositoryAdapter.DUPLICATE_KEY
-                        ? findByNaturalKey(report.getOrganisationId(), report.getLicenseId(), report.getMeasuredAt()).map(existing -> new Stored(existing, false))
-                        : Mono.error(error));
+                .onErrorResume(MongoFailures::isDuplicateKey, error -> findByNaturalKey(report.getOrganisationId(), report.getLicenseId(), report.getMeasuredAt()).map(existing -> new Stored(existing, false)));
     }
 
     @Override

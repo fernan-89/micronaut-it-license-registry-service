@@ -11,6 +11,7 @@ import com.mongodb.reactivestreams.client.MongoDatabase;
 import com.thinklab.domain.model.UsageReport;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.UsageReportDocument;
 import com.thinklab.infrastructure.adapter.out.persistence.entity.UsageReportDocument.UsageReportPersistenceMapper;
+import com.thinklab.kit.data.ServiceDatabase;
 import org.bson.BsonDocument;
 import org.bson.BsonObjectId;
 import org.bson.conversions.Bson;
@@ -55,7 +56,6 @@ class UsageReportMongoAdapterTest {
         MongoDatabase database = mock(MongoDatabase.class);
         collection = mock(MongoCollection.class);
         when(client.getDatabase("cap_test")).thenReturn(database);
-        when(client.getDatabase("thinklab_it_license_registry_db")).thenReturn(database);
         when(database.getCollection("usage_reports", UsageReportDocument.class)).thenReturn(collection);
         when(collection.withCodecRegistry(any())).thenReturn(collection);
     }
@@ -108,17 +108,16 @@ class UsageReportMongoAdapterTest {
     }
 
     @Test
-    @DisplayName("create answers the report as created; the lookups are scoped to the organisation; the URI may omit the database and must not be null")
+    @DisplayName("create answers the report as created; the lookups are scoped to the organisation")
     void lookups() {
         UsageReport report = report(1, Instant.now());
         when(collection.insertOne(any(UsageReportDocument.class))).thenReturn(Mono.just(InsertOneResult.acknowledged(new BsonObjectId(new ObjectId()))));
         finds(report);
-        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(client, "mongodb://localhost:27017");
+        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(report)).assertNext(stored -> assertTrue(stored.created())).verifyComplete();
         StepVerifier.create(adapter.findById(report.getId(), org)).assertNext(found -> assertEquals(report.getId(), found.getId())).verifyComplete();
         StepVerifier.create(adapter.findByNaturalKey(org, report.getLicenseId(), report.getMeasuredAt())).expectNextCount(1).verifyComplete();
-        assertThrows(NullPointerException.class, () -> new UsageReportMongoRepositoryAdapter(client, null));
     }
 
     @Test
@@ -127,7 +126,7 @@ class UsageReportMongoAdapterTest {
         UsageReport report = report(1, Instant.now());
         when(collection.insertOne(any(UsageReportDocument.class))).thenReturn(Mono.error(writeError(11000))).thenReturn(Mono.error(writeError(1)));
         finds(report);
-        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(client, URI);
+        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.create(report)).assertNext(stored -> {
             assertFalse(stored.created());
@@ -141,7 +140,7 @@ class UsageReportMongoAdapterTest {
     void list() {
         UsageReport report = report(1, Instant.now());
         FindPublisher<UsageReportDocument> publisher = finds(report);
-        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(client, URI);
+        UsageReportMongoRepositoryAdapter adapter = new UsageReportMongoRepositoryAdapter(new ServiceDatabase(client, URI));
 
         StepVerifier.create(adapter.findAll(org, null, 5)).expectNextCount(1).verifyComplete();
         StepVerifier.create(adapter.findAll(org, report.getLicenseId(), 7)).expectNextCount(1).verifyComplete();
